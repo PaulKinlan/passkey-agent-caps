@@ -180,9 +180,11 @@ h1 {
   border: 1px solid var(--hairline-strong);
   border-radius: var(--radius);
   padding: 1rem 1.125rem;
+  min-width: 0;
 }
 
-.concept-card h2 {
+.concept-card h2,
+.concept-card h3 {
   margin: 0 0 0.45rem;
   font-family: var(--font-serif);
   font-size: 1.12rem;
@@ -223,6 +225,7 @@ h2.section-title {
   border: 1px solid var(--hairline-strong);
   border-radius: var(--radius);
   padding: 1.15rem 1.25rem;
+  min-width: 0;
 }
 
 .card-subtle {
@@ -256,7 +259,7 @@ h2.section-title {
 /* Probe bar & Mode selector */
 .probe-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(155px, 100%), 1fr));
   gap: 0.6rem;
   margin-bottom: 1rem;
 }
@@ -267,6 +270,7 @@ h2.section-title {
   border-radius: 6px;
   padding: 0.5rem 0.7rem;
   font-size: 0.8rem;
+  min-width: 0;
 }
 
 .probe-label {
@@ -298,6 +302,7 @@ h2.section-title {
   border-radius: var(--radius);
   padding: 0.85rem 1rem;
   cursor: pointer;
+  min-width: 0;
 }
 
 .mode-option:has(input:checked) {
@@ -355,6 +360,8 @@ h2.section-title {
   border: 1px solid var(--hairline-strong);
   background: var(--surface-subtle);
   color: var(--ink);
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 
 .badge-ok {
@@ -391,6 +398,7 @@ h2.section-title {
   border: 1px solid var(--hairline-strong);
   border-radius: var(--radius);
   padding: 0.95rem 1rem;
+  min-width: 0;
 }
 
 .try-card h3 {
@@ -606,6 +614,7 @@ progress.budget-bar {
   display: flex;
   flex-direction: column;
   gap: 0.15rem;
+  min-width: 0;
 }
 
 .endpoint-path {
@@ -613,6 +622,7 @@ progress.budget-bar {
   font-size: 0.84rem;
   font-weight: 600;
   color: var(--ink);
+  overflow-wrap: anywhere;
 }
 
 .endpoint-req {
@@ -622,6 +632,7 @@ progress.budget-bar {
 
 .transfer-controls {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.45rem;
 }
@@ -686,6 +697,7 @@ details.wire-panel {
   border: 1px solid var(--hairline-strong);
   border-radius: var(--radius);
   overflow: hidden;
+  min-width: 0;
 }
 
 details.wire-panel > summary {
@@ -697,6 +709,7 @@ details.wire-panel > summary {
   color: var(--ink);
   border-bottom: 1px solid transparent;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
@@ -708,12 +721,18 @@ details.wire-panel[open] > summary {
 
 .wire-panel-body {
   padding: 1rem 1.1rem;
+  min-width: 0;
 }
 
 .inspector-columns {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.9rem;
+  min-width: 0;
+}
+
+.inspector-col {
+  min-width: 0;
 }
 
 .code-label {
@@ -738,8 +757,10 @@ pre.code-view {
   font-size: 0.79rem;
   line-height: 1.5;
   overflow-x: auto;
+  max-width: 100%;
   max-height: 24rem;
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
   word-break: break-word;
 }
 
@@ -780,12 +801,13 @@ pre.code-view {
   margin: 0.75rem 0 0;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
   gap: 0.45rem;
 }
 
 .check-item {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 0.45rem;
@@ -795,6 +817,7 @@ pre.code-view {
   border-radius: 5px;
   border: 1px solid var(--hairline);
   background: var(--surface-subtle);
+  overflow-wrap: anywhere;
 }
 
 .check-item.is-pass {
@@ -812,6 +835,8 @@ pre.code-view {
 /* Ledger Table */
 .table-wrap {
   overflow-x: auto;
+  max-width: 100%;
+  min-width: 0;
   margin-bottom: 0.85rem;
 }
 
@@ -889,14 +914,14 @@ table.ledger-table td.mono {
   .workbench-grid,
   .mode-grid,
   .inspector-columns {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
 @media (max-width: 560px) {
   .input-row,
   .attack-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -908,6 +933,7 @@ table.ledger-table td.mono {
   padding: 14px 16px;
   margin: 14px 0 18px;
   color: #161614;
+  min-width: 0;
 }
 .why-callout-grid {
   display: grid;
@@ -916,7 +942,7 @@ table.ledger-table td.mono {
 }
 @media (max-width: 860px) {
   .why-callout-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 .why-callout-item {
@@ -1068,21 +1094,10 @@ table.ledger-table td.mono {
 @media (max-width: 900px) {
   .blueprint-compare,
   .blueprint-shifts {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
-.dev-blueprint {
-  min-width: 0;
-  max-width: 100%;
-}
-.dev-blueprint pre.blueprint-code code {
-  background: transparent;
-  border: none;
-  padding: 0;
-  color: inherit;
-  font: inherit;
-}
 .blueprint-files {
   display: flex;
   flex-wrap: wrap;
@@ -1124,7 +1139,7 @@ table.ledger-table td.mono {
   flex-wrap: wrap;
   align-items: center;
   gap: 10px;
-  margin: 12px 0 14px;
+  margin: 12px 0 20px;
 }
 .jump-pill {
   display: inline-flex;
@@ -1156,7 +1171,28 @@ table.ledger-table td.mono {
 .jump-pill-demo:hover {
   background: #f0fdfa;
 }
+.jump-pill-secondary {
+  background: #ffffff;
+  color: #1d4ed8;
+  border-color: #bfdbfe;
+}
+.jump-pill-secondary:hover {
+  background: #eff6ff;
+}
 .dev-blueprint,
-.live-demo-anchor {
+.live-demo-anchor,
+#architecture {
   scroll-margin-top: 16px;
 }
+
+.hl-kw { color: #c084fc; font-weight: 500; }
+.hl-str { color: #86efac; }
+.hl-cm { color: #a1a1aa; font-style: italic; }
+.hl-num { color: #fdba74; }
+.hl-fn { color: #7dd3fc; }
+.hl-tag { color: #f9a8d4; }
+.hl-attr { color: #fde047; }
+.hl-key { color: #93c5fd; }
+.hl-hdr { color: #5eead4; font-weight: 500; }
+.hl-ok { color: #4ade80; font-weight: 600; }
+.hl-deny { color: #fca5a5; font-weight: 600; }

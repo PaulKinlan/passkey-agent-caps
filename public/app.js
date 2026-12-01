@@ -7,6 +7,7 @@ import {
   signCapabilityToken,
   tamperPayloadOneByte,
 } from '/lib/webcrypto-cap.js';
+import { highlightElement } from '/lib/syntax-highlight.js';
 
 function createOrLoadSessionId() {
   const storageKey = 'passkey_agent_caps_session_id';
@@ -56,6 +57,7 @@ const el = {
   badgeKey: document.getElementById('badge-key'),
   badgeReg: document.getElementById('badge-reg'),
   badgePrf: document.getElementById('badge-prf'),
+  badgeLatency: document.getElementById('badge-latency'),
   badgeTtl: document.getElementById('badge-ttl'),
   badgeWireStatus: document.getElementById('badge-wire-status'),
   badgeLedgerCount: document.getElementById('badge-ledger-count'),
@@ -98,78 +100,18 @@ const el = {
   btnResetLedger: document.getElementById('btn-reset-ledger'),
 };
 
-function makeTokenSpan(className, text) {
-  const span = document.createElement('span');
-  span.className = className;
-  span.textContent = text;
-  return span;
-}
-
-/** Build syntax-highlighted JSON DOM nodes safely via createElement and textContent. */
-function appendJsonNodes(parent, value, indentLevel) {
-  const indent = '  '.repeat(indentLevel);
-  const childIndent = '  '.repeat(indentLevel + 1);
-
-  if (value === null) {
-    parent.appendChild(makeTokenSpan('tok-null', 'null'));
-    return;
-  }
-  if (typeof value === 'string') {
-    parent.appendChild(makeTokenSpan('tok-str', JSON.stringify(value)));
-    return;
-  }
-  if (typeof value === 'number') {
-    parent.appendChild(makeTokenSpan('tok-num', String(value)));
-    return;
-  }
-  if (typeof value === 'boolean') {
-    parent.appendChild(makeTokenSpan('tok-bool', String(value)));
-    return;
-  }
-  if (Array.isArray(value)) {
-    if (value.length === 0) {
-      parent.appendChild(makeTokenSpan('tok-punct', '[]'));
-      return;
-    }
-    parent.appendChild(makeTokenSpan('tok-punct', '[\n'));
-    value.forEach((item, idx) => {
-      parent.appendChild(document.createTextNode(childIndent));
-      appendJsonNodes(parent, item, indentLevel + 1);
-      if (idx < value.length - 1) {
-        parent.appendChild(makeTokenSpan('tok-punct', ','));
-      }
-      parent.appendChild(document.createTextNode('\n'));
-    });
-    parent.appendChild(document.createTextNode(indent));
-    parent.appendChild(makeTokenSpan('tok-punct', ']'));
-    return;
-  }
-  if (typeof value === 'object') {
-    const entries = Object.entries(value).filter(([, v]) => v !== undefined);
-    if (entries.length === 0) {
-      parent.appendChild(makeTokenSpan('tok-punct', '{}'));
-      return;
-    }
-    parent.appendChild(makeTokenSpan('tok-punct', '{\n'));
-    entries.forEach(([k, v], idx) => {
-      parent.appendChild(document.createTextNode(childIndent));
-      parent.appendChild(makeTokenSpan('tok-key', JSON.stringify(k)));
-      parent.appendChild(makeTokenSpan('tok-punct', ': '));
-      appendJsonNodes(parent, v, indentLevel + 1);
-      if (idx < entries.length - 1) {
-        parent.appendChild(makeTokenSpan('tok-punct', ','));
-      }
-      parent.appendChild(document.createTextNode('\n'));
-    });
-    parent.appendChild(document.createTextNode(indent));
-    parent.appendChild(makeTokenSpan('tok-punct', '}'));
-  }
-}
-
 function renderJson(targetEl, value) {
-  const frag = document.createDocumentFragment();
-  appendJsonNodes(frag, value, 0);
-  targetEl.replaceChildren(frag);
+  highlightElement(targetEl, JSON.stringify(value, null, 2), 'json');
+}
+
+function renderWireToken(text) {
+  highlightElement(el.wireTokenRaw, text, 'wire');
+}
+
+function setLatencyBadge(label) {
+  if (el.badgeLatency) {
+    el.badgeLatency.textContent = `Latency: ${label}`;
+  }
 }
 
 function setOutcomeBanner(kind, message) {
@@ -363,16 +305,19 @@ async function ensureKeyPairAndRegister(forceRotate = false) {
 }
 
 async function triggerPasskeyPrfFlow() {
+  const t0 = performance.now();
   try {
     setOutcomeBanner(
       'neutral',
-      'Prompting platform authenticator via WebAuthn Level 3 PRF extension…'
+      'Prompting platform authenticator via WebAuthn Level 3 PRF extension...'
     );
     const prfResult = await runWebAuthnPrfConfirmation({
       rpId: window.location.hostname,
       sessionId: state.sessionId,
       existingCredentialId: state.prfConfirmation?.credentialId ?? null,
     });
+    const ceremonyMs = Math.round(performance.now() - t0);
+    setLatencyBadge(`passkey ${ceremonyMs}ms`);
     state.prfConfirmation = prfResult;
     state.delegationMode = 'webauthn-prf-bound';
     const prfRadio = document.querySelector('input[name="delegation-mode"][value="webauthn-prf-bound"]');
@@ -381,7 +326,7 @@ async function triggerPasskeyPrfFlow() {
     await ensureKeyPairAndRegister(false);
     setOutcomeBanner(
       'ok',
-      `Passkey verified (credential ${prfResult.credentialId.slice(0, 14)}…). PRF evaluated: ${prfResult.prfEvaluated}.`
+      `Passkey verified in ${ceremonyMs}ms (credential ${prfResult.credentialId.slice(0, 14)}...). PRF evaluated: ${prfResult.prfEvaluated}.`
     );
     return true;
   } catch (err) {
@@ -457,19 +402,22 @@ async function mintToken(overrides = {}) {
       : {}),
   };
 
+  const signStart = performance.now();
   const tokenString = await signCapabilityToken(claims, state.keyPair.privateKey);
+  const signMs = Number((performance.now() - signStart).toFixed(1));
+  setLatencyBadge(`sign ${signMs}ms`);
 
   if (!overrides.ephemeral) {
     state.activeToken = tokenString;
     state.activeClaims = claims;
     state.spentOnActiveToken = 0;
-    el.wireTokenRaw.textContent = `Authorization: Cap ${tokenString}`;
+    renderWireToken(`Authorization: Cap ${tokenString}`);
     renderJson(el.wireClaimsJson, claims);
     updateBudgetDisplay();
     updateTtlBadge();
     setOutcomeBanner(
       'ok',
-      `Minted ${claims.tokenId} [${claims.scopes.join(', ')}] with $${claims.maxSpendUsd.toFixed(2)} cap and ${ttlSeconds}s TTL.`
+      `Minted ${claims.tokenId} [${claims.scopes.join(', ')}] in ${signMs}ms with $${claims.maxSpendUsd.toFixed(2)} cap and ${ttlSeconds}s TTL.`
     );
   }
 
@@ -504,12 +452,15 @@ async function callProtectedEndpoint(endpoint, bodyPayload = {}, options = {}) {
     reqHeaders['X-Hint-Key-Id'] = state.keyId;
   }
 
+  const fetchStart = performance.now();
   const resp = await fetch(endpoint, {
     method: 'POST',
     headers: reqHeaders,
     body: JSON.stringify(bodyPayload),
   });
   const data = await resp.json();
+  const edgeRttMs = Math.round(performance.now() - fetchStart);
+  setLatencyBadge(`edge verify ${edgeRttMs}ms`);
 
   if (requestNonce && !options.isReplayProbe) {
     state.lastRequestNonce = requestNonce;
@@ -519,10 +470,10 @@ async function callProtectedEndpoint(endpoint, bodyPayload = {}, options = {}) {
 
   const decodedSent = tokenToSend ? decodeCapabilityToken(tokenToSend) : null;
   if (options.tokenOverride) {
-    el.wireTokenRaw.textContent = `Authorization: Cap ${options.tokenOverride}`;
+    renderWireToken(`Authorization: Cap ${options.tokenOverride}`);
     renderJson(el.wireClaimsJson, decodedSent?.claims ?? { error: 'Payload bytes tampered or non-JSON' });
   } else if (options.omitAuth) {
-    el.wireTokenRaw.textContent = '(Authorization header omitted)';
+    renderWireToken('(Authorization header omitted)');
     renderJson(el.wireClaimsJson, null);
   }
 
@@ -533,13 +484,14 @@ async function callProtectedEndpoint(endpoint, bodyPayload = {}, options = {}) {
       headers: {
         ...reqHeaders,
         Authorization: reqHeaders.Authorization
-          ? `${reqHeaders.Authorization.slice(0, 44)}…`
+          ? `${reqHeaders.Authorization.slice(0, 44)}...`
           : undefined,
       },
       body: bodyPayload,
     },
     response: {
       status: resp.status,
+      edgeRttMs,
       ok: data.ok,
       decision: data.decision,
       reason: data.reason,
@@ -843,6 +795,15 @@ function bindEvents() {
 }
 
 async function init() {
+  for (const codeEl of document.querySelectorAll('pre.blueprint-code code')) {
+    highlightElement(codeEl, undefined, 'js');
+  }
+  renderWireToken(el.wireTokenRaw.textContent || '');
+  renderJson(el.wireClaimsJson, {});
+  renderJson(el.wireHttpTrace, {});
+  renderJson(el.wireJwkJson, {});
+  renderJson(el.wireLedgerJson, {});
+
   bindEvents();
   updateKeyBadges();
 

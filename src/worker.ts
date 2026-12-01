@@ -8,6 +8,7 @@ import {
   type VerificationCheck,
   type VerifyReason,
 } from './capability.ts';
+import { applySecurityHeaders } from './headers.ts';
 
 export interface LedgerEventRow {
   id: number;
@@ -71,18 +72,6 @@ export interface VerifyAndRecordResponse {
 }
 
 const SESSION_ID_RE = /^[a-zA-Z0-9_-]{3,64}$/;
-const CSP_POLICY = [
-  "default-src 'self'",
-  "script-src 'self'",
-  "style-src 'self' https://fonts.googleapis.com",
-  "font-src 'self' https://fonts.gstatic.com",
-  "img-src 'self' data:",
-  "connect-src 'self'",
-  "object-src 'none'",
-  "base-uri 'none'",
-  "form-action 'self'",
-  "frame-ancestors 'self' https://aifoc.us https://*.aifoc.us http://localhost:* http://127.0.0.1:*",
-].join('; ') + ';';
 
 function sanitizeSessionId(raw: string | null | undefined): string {
   if (typeof raw === 'string' && SESSION_ID_RE.test(raw.trim())) {
@@ -108,27 +97,6 @@ function roundUsd(value: number): number {
   return Math.round(value * 10000) / 10000;
 }
 
-function applySecurityHeaders(response: Response, isHtml: boolean): Response {
-  const headers = new Headers(response.headers);
-  headers.set('X-Content-Type-Options', 'nosniff');
-  headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
-  headers.set(
-    'Permissions-Policy',
-    'camera=(), geolocation=(), microphone=(), focus-without-user-activation=()'
-  );
-  headers.set('Cross-Origin-Resource-Policy', 'same-origin');
-  if (isHtml) {
-    headers.set('Content-Security-Policy', CSP_POLICY);
-    headers.set('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
-    headers.set('Cache-Control', 'no-store');
-  }
-  return new Response(response.body, {
-    status: response.status,
-    statusText: response.statusText,
-    headers,
-  });
-}
-
 function jsonResponse(payload: unknown, status = 200): Response {
   return applySecurityHeaders(
     new Response(JSON.stringify(payload, null, 2), {
@@ -138,7 +106,7 @@ function jsonResponse(payload: unknown, status = 200): Response {
         'Cache-Control': 'no-store',
       },
     }),
-    false
+    false,
   );
 }
 
@@ -849,7 +817,10 @@ export default {
       const contentType = assetResponse.headers.get('Content-Type') ?? '';
       const isHtml =
         pathname === '/' || pathname === '/index.html' || contentType.includes('text/html');
-      return applySecurityHeaders(assetResponse, isHtml);
+      if (request.method === 'HEAD') {
+        await assetResponse.body?.cancel();
+      }
+      return applySecurityHeaders(assetResponse, isHtml, pathname, request.method);
     }
 
     return new Response('Not Found', { status: 404 });
