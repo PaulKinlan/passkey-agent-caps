@@ -363,6 +363,80 @@
       </div>
     </section>
 
+    <section class="dev-blueprint" aria-label="Developer code and future of web development blueprint">
+      <div class="blueprint-header">
+        <span class="blueprint-eyebrow">Developer Code &amp; Future of Web Development</span>
+        <h2>What You Actually Write With This Pattern</h2>
+        <p class="blueprint-intro">Mint short-lived ECDSA P-256 capability tokens in the browser via non-extractable <code>crypto.subtle</code> keys and WebAuthn Level 3 PRF confirmation, then enforce scope, origin, nonce uniqueness, and cumulative spend ceilings in the <code>DelegationLedger</code> SQLite Durable Object.</p>
+      </div>
+      <div class="blueprint-compare">
+        <div class="blueprint-col">
+          <span class="blueprint-col-label blueprint-label-today">Today's pattern (the friction)</span>
+          <pre class="code-view blueprint-code" tabindex="0"><code>// Long-lived Bearer secret or ambient cookie grants unbounded scope and spend
+const headers = {
+  Authorization: `Bearer ${process.env.SERVICE_API_KEY}`,
+  "Content-Type": "application/json",
+};
+
+// Downstream endpoint accepts the static secret with no per-call budget ceiling
+await fetch("/api/protected/transfer-funds", {
+  method: "POST",
+  credentials: "include", // Ambient cookies attach automatically on requests
+  headers,
+  body: JSON.stringify({ amount: 250, destination: "acct_vendor" }),
+});</code></pre>
+        </div>
+        <div class="blueprint-col">
+          <span class="blueprint-col-label blueprint-label-future">With this pattern (what you author)</span>
+          <pre class="code-view blueprint-code" tabindex="0"><code>// public/lib/webcrypto-cap.js + public/app.js — hardware confirmation + scoped P-256 proof
+const prf = await runWebAuthnPrfConfirmation({ rpId: location.hostname, sessionId });
+const { privateKey, publicKey } = await generateSessionKeyPair(); // extractable = false
+await fetch("/api/delegate/register", {
+  method: "POST",
+  body: JSON.stringify({ sessionId, keyId, publicKeyJwk: await exportPublicJwk(publicKey), prfCredentialId: prf.credentialId }),
+});
+const token = await signCapabilityToken({
+  tokenId, keyId, issuer: `session:${sessionId}`, origin: location.origin,
+  scopes: ["payments:transfer"], maxSpendUsd: 25, spentBefore: 0, iat, exp: iat + 60, nonce,
+  delegationMode: "webauthn-prf-bound", prfCredentialId: prf.credentialId,
+}, privateKey);
+await fetch("/api/protected/transfer-funds", {
+  method: "POST",
+  headers: { Authorization: `Cap ${token}`, "X-Request-Nonce": reqNonce },
+  body: JSON.stringify({ amount: 12.5 }),
+});</code></pre>
+        </div>
+      </div>
+      <details class="blueprint-details" open>
+        <summary>Core Plumbing Required Today (Browser + Edge / Protocol Contract)</summary>
+        <pre class="code-view blueprint-code" tabindex="0"><code>// src/capability.ts + src/worker.ts — verify P-256 signature before reading claims, then debit DO SQLite
+const result = await verifyCapabilityToken({
+  tokenString, publicKeyJwk, requiredScope, requestedSpendUsd, expectedOrigin, cumulativeSpentUsd: priorSpendSnapshot,
+});
+// Inside DelegationLedger.verifyAndRecord() — atomic SQLite write inside Durable Object
+this.ctx.storage.sql.exec("INSERT INTO used_request_nonces (nonce, token_id, created_at) VALUES (?, ?, ?)", requestNonce, tokenId, now);
+this.ctx.storage.sql.exec(
+  "INSERT INTO token_spend (token_id, spent_usd, max_spend_usd, revoked, updated_at) VALUES (?, ?, ?, 0, ?) " +
+  "ON CONFLICT(token_id) DO UPDATE SET spent_usd = excluded.spent_usd, updated_at = excluded.updated_at",
+  tokenId, nextSpent, claims.maxSpendUsd, now,
+);</code></pre>
+      </details>
+      <div class="blueprint-shifts">
+        <div class="blueprint-shift-card">
+          <span class="blueprint-shift-label">What disappears</span>
+          <p>Static bearer API keys shared across automated pipelines and ambient session cookies that authorize unconstrained mutations on an origin.</p>
+        </div>
+        <div class="blueprint-shift-card">
+          <span class="blueprint-shift-label">What becomes explicit</span>
+          <p>Per-token origin binding, scope lists (<code>calendar:read</code>, <code>email:send</code>, <code>payments:transfer</code>), strict <code>exp</code> TTLs, single-use <code>X-Request-Nonce</code> checks, and atomic SQLite spend ceilings (<code>token_spend</code>).</p>
+        </div>
+        <div class="blueprint-shift-card">
+          <span class="blueprint-shift-label">Platform gaps remaining</span>
+          <p>WebAuthn Level 3 <code>prf</code> extension availability varies across authenticators and OS keychains, and non-extractable browser keys still require registering the public JWK in the edge ledger before enforcement.</p>
+        </div>
+      </div>
+    </section>
+
     <!-- Dark Wire & Ledger Inspector -->
     <section class="section-block" aria-labelledby="inspector-heading">
       <div class="section-heading-row">
