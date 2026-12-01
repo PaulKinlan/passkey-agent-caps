@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Passkey &amp; WebCrypto Agent Capabilities | aifoc.us</title>
+  <meta name="description" content="Mint attenuated ECDSA P-256 capability proofs bound to scopes, spend caps, origin, and short TTLs, verified at a Cloudflare Worker edge ledger.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&family=Newsreader:opsz,wght@6..72,500;6..72,600&display=swap">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumbs" aria-label="Motivation and essays">
+        <a class="breadcrumb-home" href="https://aifoc.us/the-browser-is-the-sandbox/">← aifoc.us / The Browser Is the Sandbox</a>
+        <span aria-hidden="true">·</span>
+        <a href="https://aifoc.us/shipping-a-prompt/">Shipping a Prompt</a>
+        <span aria-hidden="true">·</span>
+        <a href="https://aifoc.us/building-a-claw-in-the-browser/">Building a Claw in the Browser</a>
+      </nav>
+      <div class="topbar-links">
+        <a href="https://www.w3.org/TR/webauthn-3/#prf-extension" target="_blank" rel="noopener">Spec: WebAuthn L3 PRF</a>
+        <a href="https://developer.mozilla.org/en-US/docs/Web/API/SubtleCrypto" target="_blank" rel="noopener">Spec: SubtleCrypto P-256</a>
+        <a href="https://github.com/PaulKinlan/passkey-agent-caps" target="_blank" rel="noopener">GitHub</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="page-shell">
+    <section class="hero" aria-labelledby="page-title">
+      <p class="eyebrow">Cryptographic Capability Attenuation · Browser ↔ Edge Worker</p>
+      <h1 id="page-title">Passkey &amp; WebCrypto Agent Capabilities</h1>
+      <p class="hero-lead">
+        Delegate narrow, short-lived tool authority from the browser to an agent pipeline without handing over ambient cookies or static API keys. Every capability proof carries signed scopes, an origin binding, a hard USD spend ceiling, and a short TTL enforced by an edge WebCrypto verifier and SQLite Durable Object ledger.
+      </p>
+    </section>
+
+    <section class="concept-grid" aria-label="Core architecture overview">
+      <article class="concept-card">
+        <h2>1. The Problem</h2>
+        <p>
+          Ambient OAuth cookies and static bearer keys carry full account authority on every request. When an automated tool pipeline calls an API, the server cannot tell whether the user authorized a $0 calendar read or an unbounded funds transfer.
+        </p>
+      </article>
+      <article class="concept-card">
+        <h2>2. The Goal</h2>
+        <p>
+          Attenuate authority per task before execution: bind exact tool scopes, a maximum dollar spend cap, the target origin, and an expiration timestamp into a compact cryptographic proof verified independently of ambient browser state.
+        </p>
+      </article>
+      <article class="concept-card">
+        <h2>3. How It Works</h2>
+        <p>
+          Mint a non-extractable ECDSA P-256 keypair inside <code>crypto.subtle</code> (optionally confirmed by a WebAuthn Level 3 PRF passkey prompt), register the public JWK at the edge, and sign <code>Cap &lt;payload&gt;.&lt;sig&gt;</code> tokens checked against signature, TTL, origin, scope, nonce, and cumulative spend.
+        </p>
+      </article>
+    </section>
+
+    <figure class="diagram-card">
+      <svg viewBox="0 0 960 215" role="img" aria-labelledby="arch-title arch-desc">
+        <title id="arch-title">Passkey and WebCrypto capability delegation runtime boundary</title>
+        <desc id="arch-desc">Flow from Browser non-extractable P-256 key and optional WebAuthn PRF confirmation to attenuated Cap token, Cloudflare Worker WebCrypto verifier and SQLite DelegationLedger, and capability-gated protected endpoints.</desc>
+        <defs>
+          <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#1d4ed8"></path>
+          </marker>
+        </defs>
+
+        <!-- Boundary zone 1: Browser -->
+        <rect x="8" y="10" width="225" height="165" rx="8" fill="#faf8f4" stroke="#cfc8b8" stroke-width="1.5"></rect>
+        <text x="22" y="32" font-family="JetBrains Mono, monospace" font-size="11" font-weight="600" fill="#57534e">BROWSER SANDBOX</text>
+        <rect x="20" y="45" width="201" height="54" rx="6" fill="#ffffff" stroke="#1d4ed8" stroke-width="1.5"></rect>
+        <text x="30" y="67" font-family="Inter, sans-serif" font-size="12.5" font-weight="600" fill="#161614">ECDSA P-256 Keypair</text>
+        <text x="30" y="85" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#1d4ed8">extractable: false</text>
+
+        <rect x="20" y="109" width="201" height="54" rx="6" fill="#ffffff" stroke="#cfc8b8" stroke-width="1.2"></rect>
+        <text x="30" y="131" font-family="Inter, sans-serif" font-size="12" font-weight="600" fill="#161614">WebAuthn L3 + PRF</text>
+        <text x="30" y="149" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#57534e">optional hardware gate</text>
+
+        <!-- Arrow 1 -->
+        <line x1="236" y1="92" x2="274" y2="92" stroke="#1d4ed8" stroke-width="2" marker-end="url(#arrow)"></line>
+
+        <!-- Box 2: Attenuated Cap Token -->
+        <rect x="278" y="24" width="215" height="138" rx="8" fill="#18181b" stroke="#27272a" stroke-width="1.5"></rect>
+        <text x="292" y="47" font-family="JetBrains Mono, monospace" font-size="11" font-weight="600" fill="#93c5fd">ATTENUATED CAP TOKEN</text>
+        <text x="292" y="71" font-family="JetBrains Mono, monospace" font-size="11" fill="#f4f4f5">Authorization: Cap &lt;b64&gt;.&lt;sig&gt;</text>
+        <text x="292" y="94" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#86efac">scopes: ["calendar:read"]</text>
+        <text x="292" y="113" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#fcd34d">maxSpendUsd: 5.00 · ttl: 60s</text>
+        <text x="292" y="132" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#d4d4d8">origin + nonce + keyId</text>
+
+        <!-- Arrow 2 -->
+        <line x1="496" y1="92" x2="534" y2="92" stroke="#1d4ed8" stroke-width="2" marker-end="url(#arrow)"></line>
+
+        <!-- Box 3: Edge Verifier -->
+        <rect x="538" y="10" width="214" height="165" rx="8" fill="#eff6ff" stroke="#1d4ed8" stroke-width="1.5"></rect>
+        <text x="552" y="32" font-family="JetBrains Mono, monospace" font-size="11" font-weight="600" fill="#1e40af">EDGE WORKER VERIFIER</text>
+        <text x="552" y="57" font-family="Inter, sans-serif" font-size="12" font-weight="600" fill="#161614">1. crypto.subtle.verify(P-256)</text>
+        <text x="552" y="78" font-family="Inter, sans-serif" font-size="12" font-weight="600" fill="#161614">2. TTL &amp; Origin Match</text>
+        <text x="552" y="99" font-family="Inter, sans-serif" font-size="12" font-weight="600" fill="#161614">3. Scope &amp; Revocation Check</text>
+        <rect x="550" y="114" width="190" height="48" rx="6" fill="#ffffff" stroke="#93c5fd" stroke-width="1.2"></rect>
+        <text x="560" y="135" font-family="JetBrains Mono, monospace" font-size="11" font-weight="600" fill="#161614">DelegationLedger DO</text>
+        <text x="560" y="152" font-family="JetBrains Mono, monospace" font-size="10" fill="#57534e">SQLite spend &amp; nonces</text>
+
+        <!-- Arrow 3 -->
+        <line x1="755" y1="92" x2="788" y2="92" stroke="#1d4ed8" stroke-width="2" marker-end="url(#arrow)"></line>
+
+        <!-- Box 4: Protected Endpoints -->
+        <rect x="792" y="10" width="160" height="165" rx="8" fill="#faf8f4" stroke="#cfc8b8" stroke-width="1.5"></rect>
+        <text x="804" y="32" font-family="JetBrains Mono, monospace" font-size="11" font-weight="600" fill="#57534e">GATED ROUTES</text>
+        <rect x="803" y="45" width="138" height="34" rx="5" fill="#dcfce7" stroke="#86efac"></rect>
+        <text x="811" y="66" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#166534">/read-calendar $0</text>
+        <rect x="803" y="88" width="138" height="34" rx="5" fill="#ffffff" stroke="#cfc8b8"></rect>
+        <text x="811" y="109" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#161614">/send-email $0.50</text>
+        <rect x="803" y="131" width="138" height="34" rx="5" fill="#ffffff" stroke="#cfc8b8"></rect>
+        <text x="811" y="152" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#161614">/transfer-funds $n</text>
+
+        <text x="10" y="200" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#57534e">Private key material never leaves the browser. Only the public JWK (x, y) is registered at /api/delegate/register.</text>
+      </svg>
+      <figcaption class="diagram-caption">
+        Figure 1: Signing keys remain non-extractable in browser WebCrypto memory while the Cloudflare Worker verifies every request against registered public JWKs and per-session SQLite spend/nonce state.
+      </figcaption>
+    </figure>
+
+    <!-- Delegation Mode & Capability Probe -->
+    <section class="section-block card" aria-labelledby="probe-heading">
+      <div class="section-heading-row">
+        <h2 id="probe-heading" class="section-title">1. Browser Key Boundary &amp; Delegation Mode</h2>
+        <button type="button" class="btn-small" popovertarget="prf-popover">How WebAuthn PRF Works</button>
+      </div>
+
+      <div id="prf-popover" popover="auto">
+        <div class="popover-head">
+          <h3>WebAuthn Level 3 PRF Extension</h3>
+          <button type="button" class="btn-small" popovertarget="prf-popover" popovertargetaction="hide">Close</button>
+        </div>
+        <p>
+          The <a href="https://www.w3.org/TR/webauthn-3/#prf-extension" target="_blank" rel="noopener">W3C WebAuthn PRF extension</a> requests a deterministic pseudo-random evaluation from a platform or roaming authenticator during user verification. In this prototype, Hardware Passkey mode executes a real <code>navigator.credentials.create()</code> or <code>get()</code> call with <code>extensions: { prf: { eval: { first } } }</code> and binds the returned credential ID and salt metadata to a non-extractable ECDSA P-256 session keypair.
+        </p>
+      </div>
+
+      <div class="probe-grid" id="probe-grid" aria-live="polite">
+        <div class="probe-pill">
+          <span class="probe-label">Secure Context</span>
+          <span class="probe-value" id="probe-secure">Probing…</span>
+        </div>
+        <div class="probe-pill">
+          <span class="probe-label">SubtleCrypto P-256</span>
+          <span class="probe-value" id="probe-subtle">Probing…</span>
+        </div>
+        <div class="probe-pill">
+          <span class="probe-label">PublicKeyCredential</span>
+          <span class="probe-value" id="probe-webauthn">Probing…</span>
+        </div>
+        <div class="probe-pill">
+          <span class="probe-label">Platform Authenticator</span>
+          <span class="probe-value" id="probe-platform">Probing…</span>
+        </div>
+        <div class="probe-pill">
+          <span class="probe-label">WebAuthn PRF Capability</span>
+          <span class="probe-value" id="probe-prf">Probing…</span>
+        </div>
+      </div>
+
+      <div class="mode-grid" role="radiogroup" aria-label="Delegation signing mode">
+        <label class="mode-option">
+          <input type="radio" name="delegation-mode" value="webcrypto-p256-session" checked>
+          <span>
+            <span class="mode-title">Non-Extractable WebCrypto ECDSA P-256 Session Key</span>
+            <span class="mode-desc">Works immediately in every browser. Generates an unexportable P-256 keypair with <code>extractable: false</code> in <code>crypto.subtle</code> and registers its public JWK at the edge.</span>
+          </span>
+        </label>
+        <label class="mode-option">
+          <input type="radio" name="delegation-mode" value="webauthn-prf-bound">
+          <span>
+            <span class="mode-title">Hardware Passkey / WebAuthn + PRF Confirmation</span>
+            <span class="mode-desc">Invokes <code>navigator.credentials.create/get</code> with <code>extensions.prf.eval</code> on user click before minting, binding the verified passkey credential ID into the capability claims.</span>
+          </span>
+        </label>
+      </div>
+
+      <div class="status-strip">
+        <div class="badge-row">
+          <span class="badge" id="badge-session">Session: —</span>
+          <span class="badge" id="badge-key">Key: not minted</span>
+          <span class="badge" id="badge-reg">Edge JWK: unregistered</span>
+          <span class="badge" id="badge-prf">Passkey PRF: idle</span>
+        </div>
+        <div class="btn-row">
+          <button type="button" id="btn-passkey-gate" class="btn-small">Confirm Passkey + PRF Now</button>
+          <button type="button" id="btn-rotate-key" class="btn-small">Rotate P-256 Keypair</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3 Things To Try -->
+    <section class="section-block" aria-labelledby="try-heading">
+      <div class="section-heading-row">
+        <h2 id="try-heading" class="section-title">3 Things To Try</h2>
+      </div>
+      <div class="try-grid">
+        <article class="try-card">
+          <div>
+            <h3>1. Mint Read-Only Token &amp; Read Calendar</h3>
+            <p>
+              Mints a token scoped strictly to <code>calendar:read</code> with a <code>$1.00</code> spend cap and <code>60s</code> TTL, then calls <code>POST /api/protected/read-calendar</code>.
+            </p>
+          </div>
+          <button type="button" id="btn-try-1" class="btn-primary">Run Try 1 (Expect 200)</button>
+        </article>
+        <article class="try-card">
+          <div>
+            <h3>2. Escalate Scope &amp; Overflow Spend Cap</h3>
+            <p>
+              Calls <code>/send-email</code> without <code>email:send</code> (<code>403 insufficient_scope</code>), then mints a <code>$5.00</code> cap token and requests <code>$25.00</code> on <code>/transfer-funds</code> (<code>403 spend_cap_exceeded</code>).
+            </p>
+          </div>
+          <button type="button" id="btn-try-2">Run Try 2 (Expect 403)</button>
+        </article>
+        <article class="try-card">
+          <div>
+            <h3>3. Tamper Payload Byte &amp; Expired TTL</h3>
+            <p>
+              Mutates 1 byte inside the signed base64url payload (<code>401 invalid_signature</code>) and sends an already-expired TTL token (<code>401 token_expired</code>).
+            </p>
+          </div>
+          <button type="button" id="btn-try-3" class="btn-danger">Run Try 3 (Expect 401)</button>
+        </article>
+      </div>
+    </section>
+
+    <!-- Workbench -->
+    <section class="section-block workbench-grid" aria-labelledby="workbench-heading">
+      <div class="card">
+        <div class="section-heading-row">
+          <h2 id="workbench-heading" class="section-title">2. Policy Attenuator</h2>
+          <span class="badge" id="badge-ttl">TTL: none</span>
+        </div>
+
+        <form id="mint-form" class="form-stack">
+          <fieldset>
+            <legend>Allowed Tool Scopes</legend>
+            <div class="scope-list">
+              <div class="scope-item">
+                <label for="scope-calendar">
+                  <input type="checkbox" id="scope-calendar" name="scope" value="calendar:read" checked>
+                  <span><code>calendar:read</code></span>
+                </label>
+                <span class="scope-cost">$0.00 / call</span>
+              </div>
+              <div class="scope-item">
+                <label for="scope-email">
+                  <input type="checkbox" id="scope-email" name="scope" value="email:send">
+                  <span><code>email:send</code></span>
+                </label>
+                <span class="scope-cost">$0.50 / call</span>
+              </div>
+              <div class="scope-item">
+                <label for="scope-payments">
+                  <input type="checkbox" id="scope-payments" name="scope" value="payments:transfer">
+                  <span><code>payments:transfer</code></span>
+                </label>
+                <span class="scope-cost">variable $amount</span>
+              </div>
+            </div>
+          </fieldset>
+
+          <div class="input-row">
+            <div class="field">
+              <label for="input-max-spend">Max Spend Cap (USD)</label>
+              <input type="number" id="input-max-spend" min="0" max="10000" step="0.50" value="5.00" required>
+            </div>
+            <div class="field">
+              <label for="input-ttl">Token TTL (seconds)</label>
+              <input type="number" id="input-ttl" min="1" max="3600" step="1" value="60" required>
+            </div>
+          </div>
+
+          <div class="btn-row">
+            <button type="submit" id="btn-mint" class="btn-primary">Register Key &amp; Mint Cap Token</button>
+            <button type="button" id="btn-preset-full">Preset: All Scopes · $5 Cap</button>
+            <button type="button" id="btn-preset-readonly">Preset: Read-Only · $1 Cap</button>
+          </div>
+        </form>
+
+        <div class="budget-panel" aria-live="polite">
+          <div class="budget-top">
+            <span id="budget-summary">No active capability token minted yet.</span>
+            <span id="budget-remaining">$0.00 remaining</span>
+          </div>
+          <progress class="budget-bar" id="budget-progress" value="0" max="100"></progress>
+        </div>
+
+        <div id="last-outcome" class="outcome-banner" role="status" aria-live="polite">
+          Ready. Click Try 1 above or mint a custom attenuated token to invoke protected edge routes.
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="section-heading-row">
+          <h2 class="section-title">3. Protected Edge Endpoints &amp; Probes</h2>
+        </div>
+
+        <div class="endpoint-list">
+          <div class="endpoint-row">
+            <div class="endpoint-meta">
+              <span class="endpoint-path">POST /api/protected/read-calendar</span>
+              <span class="endpoint-req">Requires scope <code>calendar:read</code> · Cost <code>$0.00</code></span>
+            </div>
+            <button type="button" id="btn-call-calendar">Call /read-calendar</button>
+          </div>
+
+          <div class="endpoint-row">
+            <div class="endpoint-meta">
+              <span class="endpoint-path">POST /api/protected/send-email</span>
+              <span class="endpoint-req">Requires scope <code>email:send</code> · Cost <code>$0.50</code></span>
+            </div>
+            <button type="button" id="btn-call-email">Call /send-email ($0.50)</button>
+          </div>
+
+          <div class="endpoint-row">
+            <div class="endpoint-meta">
+              <span class="endpoint-path">POST /api/protected/transfer-funds</span>
+              <span class="endpoint-req">Requires scope <code>payments:transfer</code> · Cumulative cap enforced</span>
+            </div>
+            <div class="transfer-controls">
+              <label for="input-transfer-amount" class="probe-label">USD</label>
+              <input type="number" id="input-transfer-amount" min="0" max="10000" step="0.50" value="2.00" aria-label="Transfer amount in USD">
+              <button type="button" id="btn-call-transfer">Call /transfer-funds</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="section-block">
+          <h3 class="code-label">Failure Mode &amp; Attack Simulations</h3>
+          <div class="attack-grid">
+            <button type="button" id="btn-attack-tamper" class="btn-danger">Tamper 1 Byte in Payload (401)</button>
+            <button type="button" id="btn-attack-expired" class="btn-danger">Send Expired TTL Token (401)</button>
+            <button type="button" id="btn-attack-origin" class="btn-danger">Sign Untrusted Origin (403)</button>
+            <button type="button" id="btn-attack-replay" class="btn-danger">Replay Last Request Nonce (401)</button>
+            <button type="button" id="btn-attack-revoke" class="btn-danger">Revoke Token &amp; Retry (401)</button>
+            <button type="button" id="btn-attack-noauth">Call Without Auth Header (401)</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Dark Wire & Ledger Inspector -->
+    <section class="section-block" aria-labelledby="inspector-heading">
+      <div class="section-heading-row">
+        <h2 id="inspector-heading" class="section-title">4. Code, HTTP Wire &amp; Edge Ledger Inspector</h2>
+      </div>
+
+      <div class="wire-accordion-stack">
+        <details class="wire-panel" name="wire" open>
+          <summary>
+            <span>Signed Cap Token &amp; Live HTTP Wire Trace</span>
+            <span class="badge" id="badge-wire-status">No request sent yet</span>
+          </summary>
+          <div class="wire-panel-body">
+            <p class="code-label">Authorization Header (Wire Proof)</p>
+            <pre class="code-view" tabindex="0"><code id="wire-token-raw">Authorization: Cap &lt;mint a token to inspect compact base64url proof&gt;</code></pre>
+
+            <div class="inspector-columns section-block">
+              <div>
+                <p class="code-label">Decoded Capability Claims (Payload)</p>
+                <pre class="code-view" tabindex="0"><code id="wire-claims-json">{}</code></pre>
+              </div>
+              <div>
+                <p class="code-label">Last HTTP Request &amp; Edge Verification Response</p>
+                <pre class="code-view" tabindex="0"><code id="wire-http-trace">{}</code></pre>
+              </div>
+            </div>
+
+            <p class="code-label">Ordered Verification Checks</p>
+            <ul class="check-list" id="verification-checks">
+              <li class="check-item"><span>Awaiting capability verification…</span></li>
+            </ul>
+          </div>
+        </details>
+
+        <details class="wire-panel" name="wire">
+          <summary>
+            <span>Registered Public JWK &amp; Key Material Boundary</span>
+            <span class="badge">ECDSA P-256 · Public Only</span>
+          </summary>
+          <div class="wire-panel-body">
+            <p class="code-label">Public JWK Stored in Edge Durable Object (Private parameter <code>d</code> never leaves browser)</p>
+            <pre class="code-view" tabindex="0"><code id="wire-jwk-json">{}</code></pre>
+          </div>
+        </details>
+
+        <details class="wire-panel" name="wire">
+          <summary>
+            <span>Edge Durable Object SQLite Ledger (<code>GET /api/ledger/:sessionId</code>)</span>
+            <span class="badge" id="badge-ledger-count">0 events</span>
+          </summary>
+          <div class="wire-panel-body">
+            <div class="btn-row">
+              <button type="button" id="btn-refresh-ledger" class="btn-small">Refresh Ledger</button>
+              <button type="button" id="btn-reset-ledger" class="btn-small btn-danger">Reset Session Ledger</button>
+            </div>
+            <div class="table-wrap section-block">
+              <table class="ledger-table">
+                <thead>
+                  <tr>
+                    <th>Time</th>
+                    <th>Endpoint</th>
+                    <th>Scope</th>
+                    <th>Spend</th>
+                    <th>Decision</th>
+                    <th>Reason</th>
+                    <th>Remaining</th>
+                  </tr>
+                </thead>
+                <tbody id="ledger-tbody">
+                  <tr>
+                    <td colspan="7">No edge ledger entries recorded for this session yet.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p class="code-label">Raw Ledger Snapshot JSON</p>
+            <pre class="code-view" tabindex="0"><code id="wire-ledger-json">{}</code></pre>
+          </div>
+        </details>
+      </div>
+    </section>
+
+    <footer class="site-footer">
+      <div>
+        <strong>passkey-agent-caps</strong> · Pure WebCrypto ECDSA P-256 + WebAuthn L3 PRF capability attenuation on Cloudflare Workers.
+      </div>
+      <div class="footer-links">
+        <a href="https://aifoc.us/the-browser-is-the-sandbox/">The Browser Is the Sandbox</a>
+        <a href="https://aifoc.us/shipping-a-prompt/">Shipping a Prompt</a>
+        <a href="https://aifoc.us/building-a-claw-in-the-browser/">Building a Claw in the Browser</a>
+        <a href="https://github.com/PaulKinlan/passkey-agent-caps">Source on GitHub</a>
+      </div>
+    </footer>
+  </main>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
