@@ -53,6 +53,149 @@
         </div>
       </div>
     </section>
+    <nav class="lab-jump-bar" aria-label="Quick section navigation">
+      <a class="jump-pill jump-pill-code" href="#developer-code">&lt;/&gt; Code &amp; Page Setup</a>
+      <a class="jump-pill jump-pill-demo" href="#live-demo">&#9654; Skip to Live Interactive Demo</a>
+    </nav>
+    <section id="developer-code" class="dev-blueprint" aria-label="Developer code and future of web development blueprint">
+      <div class="blueprint-header">
+        <span class="blueprint-eyebrow">Developer Code &amp; Future of Web Development</span>
+        <h2>What You Actually Write With This Pattern</h2>
+        <p class="blueprint-intro">Mint short-lived ECDSA P-256 capability tokens in the browser via non-extractable <code>crypto.subtle</code> keys and WebAuthn Level 3 PRF confirmation, then enforce scope, origin, nonce uniqueness, and cumulative spend ceilings in the <code>DelegationLedger</code> SQLite Durable Object.</p>
+        <div class="blueprint-files" aria-label="Real implementation source files">
+          <span class="blueprint-files-label">Real source files:</span>
+          <a class="blueprint-file-link" href="https://github.com/PaulKinlan/passkey-agent-caps/blob/main/public/index.html" target="_blank" rel="noopener noreferrer">public/index.html</a>
+          <a class="blueprint-file-link" href="https://github.com/PaulKinlan/passkey-agent-caps/blob/main/src/capability.ts" target="_blank" rel="noopener noreferrer">src/capability.ts</a>
+          <a class="blueprint-file-link" href="https://github.com/PaulKinlan/passkey-agent-caps/blob/main/public/app.js" target="_blank" rel="noopener noreferrer">public/app.js</a>
+          <a class="blueprint-file-link" href="https://github.com/PaulKinlan/passkey-agent-caps/blob/main/src/worker.ts" target="_blank" rel="noopener noreferrer">src/worker.ts</a>
+        </div>
+      </div>
+      <div class="blueprint-compare">
+        <div class="blueprint-col">
+          <span class="blueprint-col-label blueprint-label-today">Today's pattern (the friction)</span>
+          <pre class="code-view blueprint-code" tabindex="0"><code>// Long-lived Bearer secret or ambient cookie grants unbounded scope and spend
+const headers = {
+  Authorization: `Bearer ${process.env.SERVICE_API_KEY}`,
+  "Content-Type": "application/json",
+};
+
+// Downstream endpoint accepts the static secret with no per-call budget ceiling
+await fetch("/api/protected/transfer-funds", {
+  method: "POST",
+  credentials: "include", // Ambient cookies attach automatically on requests
+  headers,
+  body: JSON.stringify({ amount: 250, destination: "acct_vendor" }),
+});</code></pre>
+        </div>
+        <div class="blueprint-col">
+          <span class="blueprint-col-label blueprint-label-future">With this pattern (what you author)</span>
+          <pre class="code-view blueprint-code" tabindex="0"><code>// public/lib/webcrypto-cap.js + public/app.js — hardware confirmation + scoped P-256 proof
+const prf = await runWebAuthnPrfConfirmation({ rpId: location.hostname, sessionId });
+const { privateKey, publicKey } = await generateSessionKeyPair(); // extractable = false
+await fetch("/api/delegate/register", {
+  method: "POST",
+  body: JSON.stringify({ sessionId, keyId, publicKeyJwk: await exportPublicJwk(publicKey), prfCredentialId: prf.credentialId }),
+});
+const token = await signCapabilityToken({
+  tokenId, keyId, issuer: `session:${sessionId}`, origin: location.origin,
+  scopes: ["payments:transfer"], maxSpendUsd: 25, spentBefore: 0, iat, exp: iat + 60, nonce,
+  delegationMode: "webauthn-prf-bound", prfCredentialId: prf.credentialId,
+}, privateKey);
+await fetch("/api/protected/transfer-funds", {
+  method: "POST",
+  headers: { Authorization: `Cap ${token}`, "X-Request-Nonce": reqNonce },
+  body: JSON.stringify({ amount: 12.5 }),
+});</code></pre>
+        </div>
+      </div>
+      <details class="blueprint-details blueprint-setup" open>
+        <summary>Complete Page Setup: Real Definition, HTML Markup &amp; Wiring</summary>
+        <p class="blueprint-setup-note">End-to-end wiring from the policy form in <code>public/index.html</code>, the exact <code>CapabilityClaims</code> schema in <code>src/capability.ts</code>, WebCrypto/PRF minting in <code>public/app.js</code> (using <code>public/lib/webcrypto-cap.js</code>), and SQLite <code>DelegationLedger</code> verification in <code>src/worker.ts</code>.</p>
+        <pre class="code-view blueprint-code" tabindex="0"><code>&lt;!-- 1. Page HTML Setup (public/index.html) --&gt;
+&lt;input type="radio" name="delegation-mode" value="webauthn-prf-bound"&gt;
+&lt;button type="button" id="btn-passkey-gate"&gt;Confirm Passkey + PRF Now&lt;/button&gt;
+&lt;form id="mint-form"&gt;
+  &lt;input type="checkbox" id="scope-calendar" name="scope" value="calendar:read" checked&gt;
+  &lt;input type="checkbox" id="scope-email" name="scope" value="email:send"&gt;
+  &lt;input type="checkbox" id="scope-payments" name="scope" value="payments:transfer"&gt;
+  &lt;input type="number" id="input-max-spend" step="0.50" value="5.00" required&gt;
+  &lt;input type="number" id="input-ttl" step="1" value="60" required&gt;
+  &lt;button type="submit" id="btn-mint"&gt;Register Key &amp;amp; Mint Cap Token&lt;/button&gt;
+&lt;/form&gt;
+&lt;script type="module" src="/app.js"&gt;&lt;/script&gt;
+
+// 2. Concrete Capability Claims Schema &amp; Route Policy (src/capability.ts &amp; src/worker.ts)
+// interface CapabilityClaims { tokenId: string; keyId: string; issuer: string; origin: string;
+//   scopes: string[]; maxSpendUsd: number; spentBefore: number; iat: number; exp: number;
+//   nonce: string; delegationMode: "webauthn-prf-bound" | "webcrypto-p256-session";
+//   prfCredentialId?: string; prfSaltHex?: string; }
+const claims = {
+  tokenId: `cap_${crypto.randomUUID().slice(0, 12)}`,
+  keyId: state.keyId,
+  issuer: `session:${state.sessionId}`,
+  origin: window.location.origin,
+  scopes: ["calendar:read", "email:send", "payments:transfer"],
+  maxSpendUsd: 5.00,
+  spentBefore: 0,
+  iat: nowSec,
+  exp: nowSec + 60,
+  nonce: `n_${nonceHex}`,
+  delegationMode: "webauthn-prf-bound",
+  prfCredentialId: prfResult.credentialId,
+  prfSaltHex: prfResult.prfSaltHex,
+};
+
+// 3. Page Bootstrap &amp; DelegationLedger SQLite Wiring (public/app.js + src/worker.ts)
+import { generateSessionKeyPair, exportPublicJwk, runWebAuthnPrfConfirmation, signCapabilityToken } from "/lib/webcrypto-cap.js";
+const prfResult = await runWebAuthnPrfConfirmation({ rpId: window.location.hostname, sessionId: state.sessionId });
+state.keyPair = await generateSessionKeyPair(); // ECDSA P-256, extractable: false
+state.publicKeyJwk = await exportPublicJwk(state.keyPair.publicKey);
+await fetch("/api/delegate/register", {
+  method: "POST",
+  headers: { "Content-Type": "application/json", "X-Session-Id": state.sessionId },
+  body: JSON.stringify({ sessionId: state.sessionId, keyId: state.keyId, publicKeyJwk: state.publicKeyJwk, delegationMode: state.delegationMode, prfCredentialId: prfResult.credentialId }),
+});
+const tokenString = await signCapabilityToken(claims, state.keyPair.privateKey);
+await fetch("/api/protected/transfer-funds", {
+  method: "POST",
+  headers: { Authorization: `Cap ${tokenString}`, "X-Request-Nonce": requestNonce, "X-Session-Id": state.sessionId },
+  body: JSON.stringify({ amount: 2.00 }),
+});
+// src/worker.ts -&gt; DelegationLedger.verifyAndRecord() runs verifyCapabilityToken(), then commits SQLite atomically:
+// INSERT INTO used_request_nonces (nonce, token_id, created_at) VALUES (?, ?, ?)
+// INSERT INTO token_spend (token_id, spent_usd, max_spend_usd, revoked, updated_at) VALUES (?, ?, ?, 0, ?)
+//   ON CONFLICT(token_id) DO UPDATE SET spent_usd = excluded.spent_usd, updated_at = excluded.updated_at</code></pre>
+      </details>
+      <details class="blueprint-details">
+        <summary>Core Plumbing Required Today (Browser + Edge / Protocol Contract)</summary>
+        <pre class="code-view blueprint-code" tabindex="0"><code>// src/capability.ts + src/worker.ts — verify P-256 signature before reading claims, then debit DO SQLite
+const result = await verifyCapabilityToken({
+  tokenString, publicKeyJwk, requiredScope, requestedSpendUsd, expectedOrigin, cumulativeSpentUsd: priorSpendSnapshot,
+});
+// Inside DelegationLedger.verifyAndRecord() — atomic SQLite write inside Durable Object
+this.ctx.storage.sql.exec("INSERT INTO used_request_nonces (nonce, token_id, created_at) VALUES (?, ?, ?)", requestNonce, tokenId, now);
+this.ctx.storage.sql.exec(
+  "INSERT INTO token_spend (token_id, spent_usd, max_spend_usd, revoked, updated_at) VALUES (?, ?, ?, 0, ?) " +
+  "ON CONFLICT(token_id) DO UPDATE SET spent_usd = excluded.spent_usd, updated_at = excluded.updated_at",
+  tokenId, nextSpent, claims.maxSpendUsd, now,
+);</code></pre>
+      </details>
+      <div class="blueprint-shifts">
+        <div class="blueprint-shift-card">
+          <span class="blueprint-shift-label">What disappears</span>
+          <p>Static bearer API keys shared across automated pipelines and ambient session cookies that authorize unconstrained mutations on an origin.</p>
+        </div>
+        <div class="blueprint-shift-card">
+          <span class="blueprint-shift-label">What becomes explicit</span>
+          <p>Per-token origin binding, scope lists (<code>calendar:read</code>, <code>email:send</code>, <code>payments:transfer</code>), strict <code>exp</code> TTLs, single-use <code>X-Request-Nonce</code> checks, and atomic SQLite spend ceilings (<code>token_spend</code>).</p>
+        </div>
+        <div class="blueprint-shift-card">
+          <span class="blueprint-shift-label">Platform gaps remaining</span>
+          <p>WebAuthn Level 3 <code>prf</code> extension availability varies across authenticators and OS keychains, and non-extractable browser keys still require registering the public JWK in the edge ledger before enforcement.</p>
+        </div>
+      </div>
+    </section>
+    <div id="live-demo" class="live-demo-anchor" tabindex="-1"></div>
 
     <section class="concept-grid" aria-label="Core architecture overview">
       <article class="concept-card">
@@ -359,145 +502,6 @@
             <button type="button" id="btn-attack-revoke" class="btn-danger">Revoke Token &amp; Retry (401)</button>
             <button type="button" id="btn-attack-noauth">Call Without Auth Header (401)</button>
           </div>
-        </div>
-      </div>
-    </section>
-
-    <section class="dev-blueprint" aria-label="Developer code and future of web development blueprint">
-      <div class="blueprint-header">
-        <span class="blueprint-eyebrow">Developer Code &amp; Future of Web Development</span>
-        <h2>What You Actually Write With This Pattern</h2>
-        <p class="blueprint-intro">Mint short-lived ECDSA P-256 capability tokens in the browser via non-extractable <code>crypto.subtle</code> keys and WebAuthn Level 3 PRF confirmation, then enforce scope, origin, nonce uniqueness, and cumulative spend ceilings in the <code>DelegationLedger</code> SQLite Durable Object.</p>
-        <div class="blueprint-files" aria-label="Real implementation source files">
-          <span class="blueprint-files-label">Real source files:</span>
-          <a class="blueprint-file-link" href="https://github.com/PaulKinlan/passkey-agent-caps/blob/main/public/index.html" target="_blank" rel="noopener noreferrer">public/index.html</a>
-          <a class="blueprint-file-link" href="https://github.com/PaulKinlan/passkey-agent-caps/blob/main/src/capability.ts" target="_blank" rel="noopener noreferrer">src/capability.ts</a>
-          <a class="blueprint-file-link" href="https://github.com/PaulKinlan/passkey-agent-caps/blob/main/public/app.js" target="_blank" rel="noopener noreferrer">public/app.js</a>
-          <a class="blueprint-file-link" href="https://github.com/PaulKinlan/passkey-agent-caps/blob/main/src/worker.ts" target="_blank" rel="noopener noreferrer">src/worker.ts</a>
-        </div>
-      </div>
-      <div class="blueprint-compare">
-        <div class="blueprint-col">
-          <span class="blueprint-col-label blueprint-label-today">Today's pattern (the friction)</span>
-          <pre class="code-view blueprint-code" tabindex="0"><code>// Long-lived Bearer secret or ambient cookie grants unbounded scope and spend
-const headers = {
-  Authorization: `Bearer ${process.env.SERVICE_API_KEY}`,
-  "Content-Type": "application/json",
-};
-
-// Downstream endpoint accepts the static secret with no per-call budget ceiling
-await fetch("/api/protected/transfer-funds", {
-  method: "POST",
-  credentials: "include", // Ambient cookies attach automatically on requests
-  headers,
-  body: JSON.stringify({ amount: 250, destination: "acct_vendor" }),
-});</code></pre>
-        </div>
-        <div class="blueprint-col">
-          <span class="blueprint-col-label blueprint-label-future">With this pattern (what you author)</span>
-          <pre class="code-view blueprint-code" tabindex="0"><code>// public/lib/webcrypto-cap.js + public/app.js — hardware confirmation + scoped P-256 proof
-const prf = await runWebAuthnPrfConfirmation({ rpId: location.hostname, sessionId });
-const { privateKey, publicKey } = await generateSessionKeyPair(); // extractable = false
-await fetch("/api/delegate/register", {
-  method: "POST",
-  body: JSON.stringify({ sessionId, keyId, publicKeyJwk: await exportPublicJwk(publicKey), prfCredentialId: prf.credentialId }),
-});
-const token = await signCapabilityToken({
-  tokenId, keyId, issuer: `session:${sessionId}`, origin: location.origin,
-  scopes: ["payments:transfer"], maxSpendUsd: 25, spentBefore: 0, iat, exp: iat + 60, nonce,
-  delegationMode: "webauthn-prf-bound", prfCredentialId: prf.credentialId,
-}, privateKey);
-await fetch("/api/protected/transfer-funds", {
-  method: "POST",
-  headers: { Authorization: `Cap ${token}`, "X-Request-Nonce": reqNonce },
-  body: JSON.stringify({ amount: 12.5 }),
-});</code></pre>
-        </div>
-      </div>
-      <details class="blueprint-details blueprint-setup" open>
-        <summary>Complete Page Setup: Real Definition, HTML Markup &amp; Wiring</summary>
-        <p class="blueprint-setup-note">End-to-end wiring from the policy form in <code>public/index.html</code>, the exact <code>CapabilityClaims</code> schema in <code>src/capability.ts</code>, WebCrypto/PRF minting in <code>public/app.js</code> (using <code>public/lib/webcrypto-cap.js</code>), and SQLite <code>DelegationLedger</code> verification in <code>src/worker.ts</code>.</p>
-        <pre class="code-view blueprint-code" tabindex="0"><code>&lt;!-- 1. Page HTML Setup (public/index.html) --&gt;
-&lt;input type="radio" name="delegation-mode" value="webauthn-prf-bound"&gt;
-&lt;button type="button" id="btn-passkey-gate"&gt;Confirm Passkey + PRF Now&lt;/button&gt;
-&lt;form id="mint-form"&gt;
-  &lt;input type="checkbox" id="scope-calendar" name="scope" value="calendar:read" checked&gt;
-  &lt;input type="checkbox" id="scope-email" name="scope" value="email:send"&gt;
-  &lt;input type="checkbox" id="scope-payments" name="scope" value="payments:transfer"&gt;
-  &lt;input type="number" id="input-max-spend" step="0.50" value="5.00" required&gt;
-  &lt;input type="number" id="input-ttl" step="1" value="60" required&gt;
-  &lt;button type="submit" id="btn-mint"&gt;Register Key &amp;amp; Mint Cap Token&lt;/button&gt;
-&lt;/form&gt;
-&lt;script type="module" src="/app.js"&gt;&lt;/script&gt;
-
-// 2. Concrete Capability Claims Schema &amp; Route Policy (src/capability.ts &amp; src/worker.ts)
-// interface CapabilityClaims { tokenId: string; keyId: string; issuer: string; origin: string;
-//   scopes: string[]; maxSpendUsd: number; spentBefore: number; iat: number; exp: number;
-//   nonce: string; delegationMode: "webauthn-prf-bound" | "webcrypto-p256-session";
-//   prfCredentialId?: string; prfSaltHex?: string; }
-const claims = {
-  tokenId: `cap_${crypto.randomUUID().slice(0, 12)}`,
-  keyId: state.keyId,
-  issuer: `session:${state.sessionId}`,
-  origin: window.location.origin,
-  scopes: ["calendar:read", "email:send", "payments:transfer"],
-  maxSpendUsd: 5.00,
-  spentBefore: 0,
-  iat: nowSec,
-  exp: nowSec + 60,
-  nonce: `n_${nonceHex}`,
-  delegationMode: "webauthn-prf-bound",
-  prfCredentialId: prfResult.credentialId,
-  prfSaltHex: prfResult.prfSaltHex,
-};
-
-// 3. Page Bootstrap &amp; DelegationLedger SQLite Wiring (public/app.js + src/worker.ts)
-import { generateSessionKeyPair, exportPublicJwk, runWebAuthnPrfConfirmation, signCapabilityToken } from "/lib/webcrypto-cap.js";
-const prfResult = await runWebAuthnPrfConfirmation({ rpId: window.location.hostname, sessionId: state.sessionId });
-state.keyPair = await generateSessionKeyPair(); // ECDSA P-256, extractable: false
-state.publicKeyJwk = await exportPublicJwk(state.keyPair.publicKey);
-await fetch("/api/delegate/register", {
-  method: "POST",
-  headers: { "Content-Type": "application/json", "X-Session-Id": state.sessionId },
-  body: JSON.stringify({ sessionId: state.sessionId, keyId: state.keyId, publicKeyJwk: state.publicKeyJwk, delegationMode: state.delegationMode, prfCredentialId: prfResult.credentialId }),
-});
-const tokenString = await signCapabilityToken(claims, state.keyPair.privateKey);
-await fetch("/api/protected/transfer-funds", {
-  method: "POST",
-  headers: { Authorization: `Cap ${tokenString}`, "X-Request-Nonce": requestNonce, "X-Session-Id": state.sessionId },
-  body: JSON.stringify({ amount: 2.00 }),
-});
-// src/worker.ts -&gt; DelegationLedger.verifyAndRecord() runs verifyCapabilityToken(), then commits SQLite atomically:
-// INSERT INTO used_request_nonces (nonce, token_id, created_at) VALUES (?, ?, ?)
-// INSERT INTO token_spend (token_id, spent_usd, max_spend_usd, revoked, updated_at) VALUES (?, ?, ?, 0, ?)
-//   ON CONFLICT(token_id) DO UPDATE SET spent_usd = excluded.spent_usd, updated_at = excluded.updated_at</code></pre>
-      </details>
-      <details class="blueprint-details" open>
-        <summary>Core Plumbing Required Today (Browser + Edge / Protocol Contract)</summary>
-        <pre class="code-view blueprint-code" tabindex="0"><code>// src/capability.ts + src/worker.ts — verify P-256 signature before reading claims, then debit DO SQLite
-const result = await verifyCapabilityToken({
-  tokenString, publicKeyJwk, requiredScope, requestedSpendUsd, expectedOrigin, cumulativeSpentUsd: priorSpendSnapshot,
-});
-// Inside DelegationLedger.verifyAndRecord() — atomic SQLite write inside Durable Object
-this.ctx.storage.sql.exec("INSERT INTO used_request_nonces (nonce, token_id, created_at) VALUES (?, ?, ?)", requestNonce, tokenId, now);
-this.ctx.storage.sql.exec(
-  "INSERT INTO token_spend (token_id, spent_usd, max_spend_usd, revoked, updated_at) VALUES (?, ?, ?, 0, ?) " +
-  "ON CONFLICT(token_id) DO UPDATE SET spent_usd = excluded.spent_usd, updated_at = excluded.updated_at",
-  tokenId, nextSpent, claims.maxSpendUsd, now,
-);</code></pre>
-      </details>
-      <div class="blueprint-shifts">
-        <div class="blueprint-shift-card">
-          <span class="blueprint-shift-label">What disappears</span>
-          <p>Static bearer API keys shared across automated pipelines and ambient session cookies that authorize unconstrained mutations on an origin.</p>
-        </div>
-        <div class="blueprint-shift-card">
-          <span class="blueprint-shift-label">What becomes explicit</span>
-          <p>Per-token origin binding, scope lists (<code>calendar:read</code>, <code>email:send</code>, <code>payments:transfer</code>), strict <code>exp</code> TTLs, single-use <code>X-Request-Nonce</code> checks, and atomic SQLite spend ceilings (<code>token_spend</code>).</p>
-        </div>
-        <div class="blueprint-shift-card">
-          <span class="blueprint-shift-label">Platform gaps remaining</span>
-          <p>WebAuthn Level 3 <code>prf</code> extension availability varies across authenticators and OS keychains, and non-extractable browser keys still require registering the public JWK in the edge ledger before enforcement.</p>
         </div>
       </div>
     </section>
