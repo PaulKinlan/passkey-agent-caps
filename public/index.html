@@ -37,6 +37,23 @@
       </p>
     </section>
 
+    <section class="why-callout" aria-label="Why this lab exists and what it is useful for">
+      <div class="why-callout-grid">
+        <div class="why-callout-item">
+          <span class="why-label">Why this exists</span>
+          <p>Static API keys and broad OAuth cookies grant open-ended account access, making it risky to delegate narrow tasks with strict spending or action bounds.</p>
+        </div>
+        <div class="why-callout-item">
+          <span class="why-label">What it is good for</span>
+          <p>Minting short-lived, scope-bound, spend-capped ECDSA P-256 (with WebAuthn PRF binding support) capability tokens enforced server-side by a Cloudflare Durable Object SQLite ledger.</p>
+        </div>
+        <div class="why-callout-item">
+          <span class="why-label">What to try first</span>
+          <p>Click <strong>Run Try 1 (Expect 200)</strong> to mint a <code>calendar:read</code> token and call <code>/read-calendar</code> (<code>200</code>), then click <strong>Run Try 2 (Expect 403)</strong> to test <code>/send-email</code> and spend-cap overflow (<code>403</code>), and <strong>Run Try 3 (Expect 401)</strong> (or <strong>Tamper 1 Byte in Payload (401)</strong>) to trigger <code>401</code>.</p>
+        </div>
+      </div>
+    </section>
+
     <section class="concept-grid" aria-label="Core architecture overview">
       <article class="concept-card">
         <h2>1. The Problem</h2>
