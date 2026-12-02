@@ -16,8 +16,10 @@ export function isNoCacheAssetPath(pathname: string): boolean {
   return (
     pathname === '/' ||
     pathname === '/index.html' ||
+    pathname === '/agent-runner.html' ||
     pathname === '/styles.css' ||
     pathname === '/app.js' ||
+    pathname === '/agent-runner.js' ||
     (pathname.startsWith('/lib/') && pathname.endsWith('.js'))
   );
 }

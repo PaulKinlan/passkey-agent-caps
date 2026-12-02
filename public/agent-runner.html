@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sandboxed Agent Runner</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body class="sandbox-body">
+  <div class="sandbox-shell">
+    <div class="sandbox-header">
+      <span class="badge badge-warn">Opaque Agent Sandbox</span>
+      <span class="badge" id="agent-origin-badge">origin: probing...</span>
+      <span class="badge" id="agent-storage-badge">host storage: probing...</span>
+    </div>
+    <p class="sandbox-desc" id="agent-status">
+      Generating sandbox-local ECDSA P-256 agent keypair (never sees Delegator root private key)...
+    </p>
+    <div class="btn-row">
+      <button type="button" id="btn-agent-allowed" class="btn-small btn-primary" disabled>
+        Agent: Call Allowed /read-calendar (Expect 200)
+      </button>
+      <button type="button" id="btn-agent-escalate" class="btn-small btn-danger" disabled>
+        Agent: Forge $999 Token with Agent Key (Expect 401)
+      </button>
+    </div>
+  </div>
+  <script type="module" src="/agent-runner.js"></script>
+</body>
+</html>

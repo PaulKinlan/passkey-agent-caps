@@ -1,10 +1,24 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import {
   CSP_POLICY,
   applySecurityHeaders,
   isNoCacheAssetPath,
 } from '../src/headers.ts';
+
+test('index.html uses responsive @container diagram with zero <text> in <svg> and safe external links', () => {
+  const html = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
+  assert.match(html, /class="diagram-card"/);
+  assert.doesNotMatch(html, /<svg[\s\S]*?<text[\s>]/i);
+
+  const externalLinks = html.match(/<a\b[^>]*href="https?:\/\/[^"]+"[^>]*>/gi) ?? [];
+  assert.ok(externalLinks.length >= 6);
+  for (const tag of externalLinks) {
+    assert.match(tag, /target="_blank"/i, `External link missing target=_blank: ${tag}`);
+    assert.match(tag, /rel="noopener noreferrer"/i, `External link missing rel=noopener noreferrer: ${tag}`);
+  }
+});
 
 test('CSP_POLICY permits aifoc.us and localhost frame-ancestors without X-Frame-Options', () => {
   assert.match(

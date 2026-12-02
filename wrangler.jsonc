@@ -14,7 +14,7 @@
   "assets": {
     "directory": "./public",
     "binding": "ASSETS",
-    "run_worker_first": ["/", "/index.html", "/styles.css", "/app.js", "/lib/*", "/api/*"]
+    "run_worker_first": ["/", "/index.html", "/agent-runner.html", "/styles.css", "/app.js", "/agent-runner.js", "/lib/*", "/api/*"]
   },
   "durable_objects": {
     "bindings": [
