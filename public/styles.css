@@ -1612,3 +1612,57 @@ table.ledger-table td.mono {
 .hl-hdr { color: #5eead4; font-weight: 500; }
 .hl-ok { color: #4ade80; font-weight: 600; }
 .hl-deny { color: #fca5a5; font-weight: 600; }
+
+.section-subtitle,
+.panel-subtitle {
+  margin: 0.25rem 0 0.85rem;
+  font-size: 0.88rem;
+  line-height: 1.5;
+  color: var(--ink-muted);
+}
+
+.glossary-panel {
+  margin: 1.5rem 0 0.5rem;
+  background: var(--surface);
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.glossary-panel > summary {
+  cursor: pointer;
+  padding: 0.8rem 1rem;
+  font-family: var(--font-serif);
+  font-size: 1.08rem;
+  font-weight: 600;
+  background: var(--surface-subtle);
+  color: var(--ink);
+  border-bottom: 1px solid transparent;
+}
+
+.glossary-panel[open] > summary {
+  border-bottom-color: var(--hairline);
+}
+
+.glossary-list {
+  margin: 0;
+  padding: 0.9rem 1.1rem 1.05rem;
+}
+
+.glossary-list dt {
+  font-weight: 600;
+  font-size: 0.92rem;
+  color: var(--ink);
+  margin-top: 0.75rem;
+}
+
+.glossary-list dt:first-child {
+  margin-top: 0;
+}
+
+.glossary-list dd {
+  margin: 0.2rem 0 0;
+  font-size: 0.86rem;
+  line-height: 1.5;
+  color: var(--ink-muted);
+}

@@ -33,26 +33,26 @@
 
   <main class="page-shell">
     <section class="hero" aria-labelledby="page-title">
-      <p class="eyebrow">Cryptographic Capability Attenuation &middot; Browser &harr; Edge Worker</p>
+      <p class="eyebrow">Delegated Authority &middot; Hardware-Capped Tool Permissions</p>
       <h1 id="page-title">Passkey &amp; WebCrypto Attenuated Capabilities</h1>
       <p class="hero-lead">
-        Delegate narrow, short-lived tool authority from the browser without exposing static API keys or ambient cookies. Passkey registration verifies single-use server-issued WebAuthn challenges, PRF output wraps signing keys via HKDF-SHA-256 + <code>AES-KW</code>, and every protected request carries a signed <code>X-Cap-Proof</code> binding <code>(htm, htu, bodySha256, nonce)</code> verified in the edge SQLite <code>DelegationLedger</code>.
+        Handing an automated tool your API key or browser cookie gives it your whole account. This experiment lets you mint a narrow, short-lived permission token right in the browser using non-extractable <a href="https://developer.mozilla.org/en-US/docs/Web/API/SubtleCrypto" target="_blank" rel="noopener noreferrer"><code>SubtleCrypto</code> ECDSA P-256</a> keys, optionally wrapped with a hardware passkey via <a href="https://www.w3.org/TR/webauthn-3/#prf-extension" target="_blank" rel="noopener noreferrer">WebAuthn Level 3 PRF</a> plus <a href="https://developer.mozilla.org/en-US/docs/Web/API/SubtleCrypto/deriveKey#hkdf" target="_blank" rel="noopener noreferrer">HKDF</a> / <a href="https://developer.mozilla.org/en-US/docs/Web/API/SubtleCrypto/wrapKey#aes-kw" target="_blank" rel="noopener noreferrer">AES-KW</a>, and enforces every action, expiry, and dollar cap inside a <a href="https://developers.cloudflare.com/durable-objects/" target="_blank" rel="noopener noreferrer">Cloudflare Durable Object</a> SQLite ledger.
       </p>
     </section>
 
-    <section class="why-callout" aria-label="Hypothesis and observable signals">
+    <section class="why-callout" aria-label="Why this matters, what it opens up, and how the tests work">
       <div class="why-callout-grid">
         <div class="why-callout-item">
-          <span class="why-label">Hypothesis</span>
-          <p>Server-verified WebAuthn Level 3 <code>prf</code> challenges with HKDF + <code>AES-KW</code> key wrapping, non-extractable ECDSA P-256 request proofs, and Durable Object spend ledgers enforce verifiable per-action scope, TTL, replay nonce, and cumulative dollar caps without exposing long-lived account secrets.</p>
+          <span class="why-label">Why this matters</span>
+          <p>Static API keys and ambient session cookies grant broad account access on every request. If an automated script goes off-track or an attacker intercepts a request, nothing stops it from calling another endpoint or changing a transfer amount.</p>
         </div>
         <div class="why-callout-item">
-          <span class="why-label">Confirm vs. Falsify</span>
-          <p><strong>Confirm:</strong> dollar-cap overflow, body tampering, nonce replay, revocation (checked before scope), and unverified WebAuthn registrations reject in <code>DelegationLedger</code> while valid attenuated proofs succeed. <strong>Falsify:</strong> passkey prompt and HKDF/AES-KW key unwrap latency (measured below) create UX friction pushing developers back to ambient OAuth.</p>
+          <span class="why-label">What this opens up</span>
+          <p>Browser apps can issue hardware-capped delegations for automated tools—such as "read calendar for 60 seconds" or "spend up to $5 total"—where each HTTP call is signed over its method, URL, body hash, and one-time nonce so neither a sandboxed script nor a replay can exceed the grant.</p>
         </div>
         <div class="why-callout-item">
-          <span class="why-label">What to try first</span>
-          <p>Run <strong>Try 1 (Expect 200)</strong> to mint a <code>calendar:read</code> proof and send a request-bound call, <strong>Try 2 (Expect 403)</strong> for scope escalation and spend overflow, and <strong>Try 3 (Expect 401)</strong> for 1-byte tamper, body tamper, and expired TTL.</p>
+          <span class="why-label">How the tests work</span>
+          <p>Use the three guided checks below to run an allowed <code>calendar:read</code> call, test blocked scope escalation and spend-cap overflow, and trigger tamper and expiry failures. You can also delegate a read-only token into the sandboxed iframe below and watch its forgery attempt fail.</p>
         </div>
       </div>
     </section>
@@ -71,33 +71,34 @@
         <h2 id="try-heading" class="section-title">3 Things To Try</h2>
         <span class="badge" id="badge-latency">Latency: &mdash;</span>
       </div>
+      <p class="section-subtitle">Run these guided checks against the live edge ledger to see valid scoped calls pass while out-of-scope actions, overspends, and altered requests fail closed.</p>
       <div class="try-grid">
         <article class="try-card">
           <div>
-            <h3>1. Mint Read-Only Token &amp; Read Calendar</h3>
+            <h3>1. Mint a Read-Only Token &amp; Read Calendar</h3>
             <p>
-              Mints a token scoped strictly to <code>calendar:read</code> with a <code>$1.00</code> spend cap and <code>60s</code> TTL, signs <code>X-Cap-Proof</code> over <code>(htm, htu, bodySha256, nonce)</code>, and calls <code>POST /api/protected/read-calendar</code>.
+              Creates a 60-second token limited strictly to <code>calendar:read</code> with a <code>$1.00</code> ceiling, signs the request method, URL, body hash, and nonce, and calls <code>POST /api/protected/read-calendar</code> (returns <code>200</code>).
             </p>
           </div>
-          <button type="button" id="btn-try-1" class="btn-primary">Run Try 1 (Expect 200)</button>
+          <button type="button" id="btn-try-1" class="btn-primary">Mint Read-Only Token &amp; Read Calendar</button>
         </article>
         <article class="try-card">
           <div>
-            <h3>2. Escalate Scope &amp; Overflow Spend Cap</h3>
+            <h3>2. Try an Unapproved Tool &amp; Exceed the Dollar Cap</h3>
             <p>
-              Calls <code>/send-email</code> without <code>email:send</code> (<code>403 insufficient_scope</code>), then mints a <code>$5.00</code> cap token and requests <code>$25.00</code> on <code>/transfer-funds</code> (<code>403 spend_cap_exceeded</code>).
+              Tries to call <code>/send-email</code> without <code>email:send</code> permission (<code>403 insufficient_scope</code>), then mints a <code>$5.00</code> token and attempts a <code>$25.00</code> transfer (<code>403 spend_cap_exceeded</code>).
             </p>
           </div>
-          <button type="button" id="btn-try-2">Run Try 2 (Expect 403)</button>
+          <button type="button" id="btn-try-2">Test Blocked Email &amp; $25 Overspend</button>
         </article>
         <article class="try-card">
           <div>
-            <h3>3. Tamper Payload, Tamper Body &amp; Expired TTL</h3>
+            <h3>3. Tamper Token Bytes, Request Body &amp; Expiry</h3>
             <p>
-              Mutates 1 UTF-8 byte in the signed token (<code>401 invalid_signature</code>), mutates request body bytes after signing <code>X-Cap-Proof</code> (<code>401 request_binding_mismatch</code>), and tests an expired TTL (<code>401 token_expired</code>).
+              Alters 1 byte inside the signed token (<code>401 invalid_signature</code>), modifies the JSON body after signing (<code>401 request_binding_mismatch</code>), and sends an expired token (<code>401 token_expired</code>).
             </p>
           </div>
-          <button type="button" id="btn-try-3" class="btn-danger">Run Try 3 (Expect 401)</button>
+          <button type="button" id="btn-try-3" class="btn-danger">Test Tampered Token, Body &amp; Expiry</button>
         </article>
       </div>
     </section>
@@ -105,9 +106,10 @@
     <!-- 1. Delegation Mode & Capability Probe -->
     <section class="section-block card" aria-labelledby="probe-heading">
       <div class="section-heading-row">
-        <h2 id="probe-heading" class="section-title">1. Browser Key Boundary &amp; Delegation Mode</h2>
+        <h2 id="probe-heading" class="section-title">1. Browser Key Boundary &amp; Signing Mode</h2>
         <button type="button" class="btn-small" popovertarget="prf-popover">How WebAuthn PRF + HKDF Works</button>
       </div>
+      <p class="panel-subtitle">Choose whether signing keys live only in browser WebCrypto memory or are wrapped behind a hardware passkey prompt.</p>
 
       <div id="prf-popover" popover="auto">
         <div class="popover-head">
@@ -177,9 +179,10 @@
     <section class="section-block workbench-grid" aria-labelledby="workbench-heading">
       <div class="card">
         <div class="section-heading-row">
-          <h2 id="workbench-heading" class="section-title">2. Policy Attenuator</h2>
+          <h2 id="workbench-heading" class="section-title">2. Permission Builder (Policy Attenuator)</h2>
           <span class="badge" id="badge-ttl">TTL: none</span>
         </div>
+        <p class="panel-subtitle">Pick exactly which actions, dollar cap, and lifetime to grant, then sign a new capability token in the browser.</p>
 
         <form id="mint-form" class="form-stack">
           <fieldset>
@@ -242,8 +245,9 @@
 
       <div class="card">
         <div class="section-heading-row">
-          <h2 class="section-title">3. Protected Edge Endpoints &amp; Probes</h2>
+          <h2 class="section-title">3. Protected Edge Endpoints &amp; Attack Checks</h2>
         </div>
+        <p class="panel-subtitle">Call each protected route with your active token, or launch single-click tampering, replay, and revocation probes.</p>
 
         <div class="endpoint-list">
           <div class="endpoint-row">
@@ -313,6 +317,7 @@
       <div class="section-heading-row">
         <h2 id="inspector-heading" class="section-title">4. HTTP Wire &amp; Edge Ledger Inspector</h2>
       </div>
+      <p class="section-subtitle">Inspect the exact signed headers sent on the wire, the public-only JWK stored at the edge, and every recorded spend check in SQLite.</p>
 
       <div class="wire-accordion-stack">
         <details class="wire-panel" name="wire" open>
@@ -425,13 +430,13 @@
           <div class="arch-zone-label">Browser Sandbox &rarr; Cloudflare Edge Worker &middot; Private key bytes never leave browser</div>
           <div class="arch-flow">
             <section class="arch-node arch-node-client" aria-label="Browser key boundary">
-              <span class="arch-node-tag">1. Browser Origin</span>
-              <h3 class="arch-node-title">Non-Extractable P-256 + WebAuthn PRF</h3>
+              <span class="arch-node-tag">1. Browser Page</span>
+              <h3 class="arch-node-title">Non-Extractable P-256 + Passkey PRF</h3>
               <code class="arch-code-pill">HKDF-SHA-256 &rarr; AES-KW-256 &rarr; unwrap(extractable: false)</code>
               <ul class="arch-bullets">
-                <li>Fetches server challenge from <code>/api/delegate/challenge</code></li>
-                <li>Signs <code>Cap &lt;claims&gt;.&lt;sig&gt;</code> + per-request <code>X-Cap-Proof</code></li>
-                <li>Binds <code>(htm, htu, bodySha256, nonce, capSha256)</code></li>
+                <li>Fetches one-time registration challenge from <code>/api/delegate/challenge</code></li>
+                <li>Signs permission token (<code>Cap</code>) plus per-call proof (<code>X-Cap-Proof</code>)</li>
+                <li>Locks each request to its method, URL, body hash, and nonce</li>
               </ul>
             </section>
 
@@ -443,15 +448,15 @@
             </div>
 
             <section class="arch-node arch-node-broker" aria-label="Edge Worker Verifier">
-              <span class="arch-node-tag">2. Edge Verifier + SQLite DO</span>
+              <span class="arch-node-tag">2. Edge Verifier + SQLite Ledger</span>
               <h3 class="arch-node-title">DelegationLedger <code class="arch-inline-file">src/ledger-store.ts</code></h3>
               <ol class="arch-steps">
-                <li>Verify ECDSA P-256 signature over raw payload bytes</li>
-                <li>Check <code>token_spend.revoked</code> <strong>before</strong> scope/spend (<code>401 token_revoked</code>)</li>
-                <li>Verify signed <code>X-Cap-Proof</code> against <code>(htm, htu, bodySha256, nonce)</code></li>
-                <li>Enforce single-use <code>used_request_nonces</code>, TTL, origin, scope &amp; strict numeric USD cap</li>
+                <li>Verify ECDSA P-256 signature over raw token bytes</li>
+                <li>Reject revoked tokens <strong>before</strong> checking scope or spend (<code>401 token_revoked</code>)</li>
+                <li>Verify signed <code>X-Cap-Proof</code> against method, URL, raw body hash, and nonce</li>
+                <li>Block replayed nonces, expired tokens, wrong origins, missing scopes, and overspends</li>
               </ol>
-              <p class="arch-footnote">WebAuthn mode requires valid server challenge, origin, <code>rpIdHash</code>, UP, and UV bits before storing the public JWK.</p>
+              <p class="arch-footnote">Hardware passkey mode also verifies the server challenge, origin, RP ID hash, user presence (UP), and user verification (UV) flags before storing the public key.</p>
             </section>
 
             <div class="arch-connector" aria-hidden="true">
@@ -588,6 +593,24 @@ const proofRes = await verifyRequestProof(requestProof, cryptoPublicKey, tokenSt
         </div>
       </div>
     </section>
+
+    <details class="glossary-panel">
+      <summary>Key terms &amp; further reading</summary>
+      <dl class="glossary-list">
+        <dt><a href="https://www.w3.org/TR/webauthn-3/#prf-extension" target="_blank" rel="noopener noreferrer">WebAuthn Level 3 PRF</a></dt>
+        <dd>A passkey extension that returns deterministic secret bytes from your hardware authenticator after a touch or biometric check, without exposing the passkey itself.</dd>
+        <dt><a href="https://developer.mozilla.org/en-US/docs/Web/API/SubtleCrypto/deriveKey#hkdf" target="_blank" rel="noopener noreferrer">HKDF &amp; AES-KW key wrapping</a></dt>
+        <dd><code>HKDF</code> turns raw passkey PRF bytes into a symmetric key-encryption key, and <code>AES-KW</code> wraps or unwraps the ECDSA signing key so it stays non-extractable in WebCrypto.</dd>
+        <dt><a href="https://developer.mozilla.org/en-US/docs/Web/API/SubtleCrypto" target="_blank" rel="noopener noreferrer"><code>SubtleCrypto</code> ECDSA P-256</a></dt>
+        <dd>The browser's built-in asymmetric signing API, generating a keypair whose private key cannot be read by JavaScript while its public JWK verifies signatures at the edge.</dd>
+        <dt><a href="https://datatracker.ietf.org/doc/html/rfc9449" target="_blank" rel="noopener noreferrer">Request-bound proof (<code>htm</code>, <code>htu</code>, <code>bodySha256</code>, <code>nonce</code>)</a></dt>
+        <dd>A per-request signature covering the HTTP method, target URL, body SHA-256 digest, and one-time nonce so a captured token cannot be replayed or altered in transit.</dd>
+        <dt><a href="https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/iframe#sandbox" target="_blank" rel="noopener noreferrer">Opaque sandboxed <code>&lt;iframe&gt;</code></a></dt>
+        <dd>An iframe with <code>sandbox="allow-scripts"</code> (and no <code>allow-same-origin</code>) that gets an isolated <code>"null"</code> origin and cannot read the host page's keys or storage.</dd>
+        <dt><a href="https://developers.cloudflare.com/durable-objects/" target="_blank" rel="noopener noreferrer">Cloudflare Durable Objects</a></dt>
+        <dd>Stateful edge instances backed by SQLite that serialize revocation checks, one-time nonce tracking, and cumulative dollar spend limits without race conditions.</dd>
+      </dl>
+    </details>
 
     <footer class="site-footer">
       <div>
